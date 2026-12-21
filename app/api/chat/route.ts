@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSubject } from "@/lib/subjects";
 import { buildSubjectAwareQuery } from "@/lib/subject-context";
+import { checkRateLimits } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,13 +11,19 @@ const MAX_BODY_BYTES = 48_000;
 const MAX_QUERY_LENGTH = 10_000;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const REQUEST_TIMEOUT_MS = 120_000;
+const DAY_MS = 24 * 60 * 60 * 1_000;
 
-function jsonError(message: string, status: number) {
+function jsonError(message: string, status: number, retryAfter?: number) {
   return NextResponse.json(
     { error: message },
     {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Cache-Control": "no-store",
+        ...(retryAfter
+          ? { "Retry-After": String(retryAfter) }
+          : {}),
+      },
     },
   );
 }
@@ -25,47 +32,87 @@ function isAllowedOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
 
   // Non-browser requests may omit Origin.
-  if (!origin) console.log("[SomaBuddy origin check]", {
-  requestOrigin: request.headers.get("origin"),
-  requestHost: request.headers.get("host"),
-  configuredAppOrigin: process.env.APP_ORIGIN,
-}); return true;
+  if (!origin) {
+    console.log("[SomaBuddy origin check]", {
+      requestOrigin: request.headers.get("origin"),
+      requestHost: request.headers.get("host"),
+      configuredAppOrigin: process.env.APP_ORIGIN,
+    });
+    return true;
+  }
 
   try {
     const parsedOrigin = new URL(origin);
 
-    if (
-      parsedOrigin.protocol !== "https:" &&
-      parsedOrigin.hostname !== "localhost" &&
-      parsedOrigin.hostname !== "127.0.0.1"
-    ) {
+    const configuredOrigin = process.env.APP_ORIGIN?.trim();
+
+    if (configuredOrigin) {
+      const expectedOrigin = new URL(configuredOrigin);
+      return parsedOrigin.origin === expectedOrigin.origin;
+    }
+
+    const isLocal =
+      parsedOrigin.hostname === "localhost" ||
+      parsedOrigin.hostname === "127.0.0.1";
+
+    if (parsedOrigin.protocol !== "https:" && !isLocal) {
       return false;
     }
 
-    // Configure this to the exact public website origin.
-    const configuredOrigin =
-      process.env.APP_ORIGIN?.trim().replace(/\/+$/, "");
-
-    if (configuredOrigin) {
-      return parsedOrigin.origin === configuredOrigin;
-    }
-
-    // Development fallback: compare with the request host.
     const host = request.headers.get("host");
-
-    if (!host) return false;
-    return parsedOrigin.host.toLowerCase() === host.toLowerCase();
+    return Boolean(
+      host && parsedOrigin.host.toLowerCase() === host.toLowerCase(),
+    );
   } catch {
     return false;
   }
 }
 
-async function readRequestBody(request: NextRequest): Promise<unknown> {
+function getClientIp(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const firstForwarded = forwarded?.split(",")[0]?.trim();
+
+  return (
+    firstForwarded ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+async function applyRateLimits(
+  rules: Array<{
+    scope: string;
+    identity: string;
+    limit: number;
+    windowMs: number;
+  }>,
+): Promise<Response | null> {
+  try {
+    const result = await checkRateLimits(rules);
+
+    if (!result.allowed) {
+      return jsonError(
+        "Too many requests. Please wait before trying again.",
+        429,
+        result.retryAfterSeconds,
+      );
+    }
+
+    return null;
+  } catch {
+    console.error("SomaBuddy rate-limit service is unavailable.");
+
+    return jsonError(
+      "The learning assistant is temporarily unavailable. Please try again later.",
+      503,
+    );
+  }
+}
+
+async function readJsonBody(request: NextRequest): Promise<unknown> {
   const reader = request.body?.getReader();
 
-  if (!reader) {
-    throw new Error("BODY_MISSING");
-  }
+  if (!reader) throw new Error("BODY_MISSING");
 
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -90,7 +137,7 @@ async function readRequestBody(request: NextRequest): Promise<unknown> {
 
   for (const chunk of chunks) {
     bytes.set(chunk, offset);
-    offset += chunk.byteLength;
+    offset += chunk.length;
   }
 
   try {
@@ -100,64 +147,146 @@ async function readRequestBody(request: NextRequest): Promise<unknown> {
   }
 }
 
-export async function POST(request: NextRequest) {
-  if (!isAllowedOrigin(request)) {
-    return jsonError("This request could not be verified.", 403);
-  }
 
-  const contentType = request.headers.get("content-type") ?? "";
+function isValidImage(file: File): boolean {
+  if (file.size < 1 || file.size > MAX_BODY_BYTES) return false;
 
-  if (!contentType.toLowerCase().includes("application/json")) {
-    return jsonError("Send the message as JSON.", 415);
-  }
+  return true;
+}
 
-  const contentLength = Number(
-    request.headers.get("content-length") ?? 0,
+function isSupportedImage(file: File): boolean {
+  return (
+    file.type === "image/jpeg" ||
+    file.type === "image/png" ||
+    file.type === "image/webp" ||
+    file.type === "image/gif"
   );
+}
 
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_BODY_BYTES
-  ) {
-    return jsonError("The request is too large.", 413);
+async function validateImageSignature(file: File): Promise<boolean> {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+
+  if (file.type === "image/jpeg") {
+    return (
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff
+    );
   }
 
-  let body: unknown;
+  if (file.type === "image/png") {
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
 
-  try {
-    body = await readRequestBody(request);
-  } catch (error) {
-    const code = error instanceof Error ? error.message : "";
+  if (file.type === "image/gif") {
+    return (
+      bytes.length >= 6 &&
+      new TextDecoder().decode(bytes.slice(0, 6)).startsWith("GIF8")
+    );
+  }
 
-    if (code === "BODY_TOO_LARGE") {
-      return jsonError("The request is too large.", 413);
+  if (file.type === "image/webp") {
+    return (
+      bytes.length >= 12 &&
+      new TextDecoder().decode(bytes.slice(0, 4)) === "RIFF" &&
+      new TextDecoder().decode(bytes.slice(8, 12)) === "WEBP"
+    );
+  }
+
+  return false;
+}
+
+type ChatPayload = {
+  query: string;
+  user: string;
+  conversationId?: string;
+  subject: Parameters<typeof buildSubjectAwareQuery>[0];
+  image?: File;
+};
+
+async function parsePayload(
+  request: NextRequest,
+  contentType: string,
+): Promise<ChatPayload | Response> {
+  let query: string;
+  let user: string;
+  let conversationId: string | undefined;
+  let subject: unknown;
+  let image: File | undefined;
+
+  if (contentType.includes("application/json")) {
+    let body: unknown;
+
+    try {
+      body = await readJsonBody(request);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+
+      if (code === "BODY_TOO_LARGE") {
+        return jsonError("The request is too large.", 413);
+      }
+
+      if (code === "BODY_MISSING") {
+        return jsonError("The request body is required.", 400);
+      }
+
+      return jsonError("The request body must be valid JSON.", 400);
     }
 
-    if (code === "BODY_MISSING") {
-      return jsonError("The request body is required.", 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonError("The request body must be an object.", 400);
     }
 
-    return jsonError("The request body must be valid JSON.", 400);
+    const payload = body as Record<string, unknown>;
+
+    query = typeof payload.query === "string" ? payload.query.trim() : "";
+    user = typeof payload.user === "string" ? payload.user : "";
+    conversationId =
+      typeof payload.conversation_id === "string"
+        ? payload.conversation_id || undefined
+        : undefined;
+    subject = payload.subject;
+  } else if (contentType.includes("multipart/form-data")) {
+    let form: FormData;
+
+    try {
+      form = await request.formData();
+    } catch {
+      return jsonError("The submitted form is invalid.", 400);
+    }
+
+    query = String(form.get("query") ?? "").trim();
+    user = String(form.get("user") ?? "");
+    conversationId = String(form.get("conversation_id") ?? "") || undefined;
+    subject = String(form.get("subject") ?? "") || null;
+
+    const uploadedImage = form.get("image");
+
+    if (uploadedImage instanceof File && uploadedImage.size > 0) {
+      image = uploadedImage;
+
+      if (!isSupportedImage(image) || !isValidImage(image)) {
+        return jsonError("Upload a supported image within the size limit.", 415);
+      }
+
+      if (!(await validateImageSignature(image))) {
+        return jsonError("The uploaded image is not a valid image file.", 415);
+      }
+    }
+  } else {
+    return jsonError("Send the message as JSON or multipart form data.", 415);
   }
-
-  if (
-    !body ||
-    typeof body !== "object" ||
-    Array.isArray(body)
-  ) {
-    return jsonError("The request body must be an object.", 400);
-  }
-
-  const payload = body as Record<string, unknown>;
-
-  const query =
-    typeof payload.query === "string"
-      ? payload.query.trim()
-      : "";
-
-  const user = payload.user;
-  const conversationId = payload.conversation_id;
-  const subject = payload.subject;
 
   if (!query || query.length > MAX_QUERY_LENGTH) {
     return jsonError(
@@ -166,10 +295,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (
-    typeof user !== "string" ||
-    !ID_PATTERN.test(user)
-  ) {
+  if (!ID_PATTERN.test(user)) {
     return jsonError(
       "The chat user identifier is invalid. Refresh the page and try again.",
       400,
@@ -178,11 +304,7 @@ export async function POST(request: NextRequest) {
 
   if (
     conversationId !== undefined &&
-    conversationId !== null &&
-    (
-      typeof conversationId !== "string" ||
-      !ID_PATTERN.test(conversationId)
-    )
+    !ID_PATTERN.test(conversationId)
   ) {
     return jsonError(
       "The conversation identifier is invalid. Start a new conversation and try again.",
@@ -190,17 +312,78 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (
-    subject !== undefined &&
-    subject !== null &&
-    !isSubject(subject)
-  ) {
+  if (subject !== undefined && subject !== null && subject !== "" && !isSubject(subject)) {
     return jsonError(
       "Choose a supported learning subject or leave the subject unset.",
       400,
     );
   }
-  const selectedSubject = isSubject(subject) ? subject : null;
+
+  return {
+    query,
+    user,
+    conversationId,
+    subject: isSubject(subject) ? subject : null,
+    image,
+  };
+}
+
+export async function POST(request: NextRequest) {
+  if (!isAllowedOrigin(request)) {
+    return jsonError("This request could not be verified.", 403);
+  }
+
+  // Apply the IP quota before parsing content or contacting Dify.
+  const ipLimit = await applyRateLimits([
+    {
+      scope: "chat-ip",
+      identity: getClientIp(request),
+      limit: 60,
+      windowMs: 60 * 60 * 1_000,
+    },
+  ]);
+
+  if (ipLimit) return ipLimit;
+
+  const contentType = (
+    request.headers.get("content-type") ?? ""
+  ).toLowerCase();
+
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return jsonError("The request is too large.", 413);
+  }
+
+  const parsed = await parsePayload(request, contentType);
+
+  if (parsed instanceof Response) return parsed;
+
+  const { query, user, conversationId, subject, image } = parsed;
+
+  const globalLimit = Number(process.env.CHAT_GLOBAL_DAILY_LIMIT ?? 10_000);
+
+  if (!Number.isSafeInteger(globalLimit) || globalLimit < 1) {
+    return jsonError("The chat usage limit is misconfigured.", 500);
+  }
+
+  // Browser IDs are supplemental quota identities, not authentication.
+  const usageLimit = await applyRateLimits([
+    {
+      scope: "chat-browser",
+      identity: user,
+      limit: 12,
+      windowMs: DAY_MS,
+    },
+    {
+      scope: "chat-global-daily",
+      identity: "all-users",
+      limit: globalLimit,
+      windowMs: DAY_MS,
+    },
+  ]);
+
+  if (usageLimit) return usageLimit;
 
   const baseUrl = process.env.DIFY_BASE_URL?.trim();
   const apiKey = process.env.DIFY_APP_API_KEY?.trim();
@@ -225,9 +408,8 @@ export async function POST(request: NextRequest) {
       return jsonError("DIFY_BASE_URL must use HTTPS.", 500);
     }
 
-    endpoint = new URL(
-      `${parsedBase.toString().replace(/\/+$/, "")}/chat-messages`,
-    );
+    const root = parsedBase.toString().replace(/\/+$/, "");
+    endpoint = new URL(`${root}/chat-messages`);
   } catch {
     return jsonError("DIFY_BASE_URL is not a valid URL.", 500);
   }
@@ -236,11 +418,7 @@ export async function POST(request: NextRequest) {
 
   const abortFromClient = () => controller.abort();
 
-  request.signal.addEventListener(
-    "abort",
-    abortFromClient,
-    { once: true },
-  );
+  request.signal.addEventListener("abort", abortFromClient, { once: true });
 
   const timeout = setTimeout(
     () => controller.abort(),
@@ -249,16 +427,52 @@ export async function POST(request: NextRequest) {
 
   const cleanup = () => {
     clearTimeout(timeout);
-    request.signal.removeEventListener(
-      "abort",
-      abortFromClient,
-    );
+    request.signal.removeEventListener("abort", abortFromClient);
   };
 
   let upstream: Response;
 
   try {
-    const difyQuery = buildSubjectAwareQuery(selectedSubject, query);
+    let uploadId: string | undefined;
+
+    if (image) {
+      const uploadEndpoint = new URL(
+        `${endpoint.origin}${endpoint.pathname.replace(/\/chat-messages$/, "")}/files/upload`,
+      );
+
+      const uploadForm = new FormData();
+      uploadForm.set("user", user);
+      uploadForm.set("file", image, image.name);
+
+      const uploadResponse = await fetch(uploadEndpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: uploadForm,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+
+      if (!uploadResponse.ok) {
+        cleanup();
+        console.error("Dify image upload failed:", uploadResponse.status);
+        return jsonError("The image could not be uploaded. Please try again.", 502);
+      }
+
+      const uploadResult = (await uploadResponse.json().catch(() => null)) as
+        | { id?: unknown }
+        | null;
+
+      if (!uploadResult || typeof uploadResult.id !== "string" || !uploadResult.id) {
+        cleanup();
+        return jsonError("The image upload returned an invalid response.", 502);
+      }
+
+      uploadId = uploadResult.id;
+    }
+
+    const difyQuery = buildSubjectAwareQuery(subject, query);
 
     upstream = await fetch(endpoint, {
       method: "POST",
@@ -272,8 +486,17 @@ export async function POST(request: NextRequest) {
         query: difyQuery,
         response_mode: "streaming",
         user,
-        ...(conversationId
-          ? { conversation_id: conversationId }
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+        ...(uploadId
+          ? {
+              files: [
+                {
+                  type: "image",
+                  transfer_method: "local_file",
+                  upload_file_id: uploadId,
+                },
+              ],
+            }
           : {}),
       }),
       cache: "no-store",
@@ -300,9 +523,9 @@ export async function POST(request: NextRequest) {
   if (!upstream.ok) {
     cleanup();
 
-    const errorPayload = (await upstream
-      .json()
-      .catch(() => null)) as { code?: string } | null;
+    const errorPayload = (await upstream.json().catch(() => null)) as
+      | { code?: string }
+      | null;
 
     console.error("Dify API returned:", upstream.status);
 
@@ -321,7 +544,6 @@ export async function POST(request: NextRequest) {
 
   if (!upstream.body) {
     cleanup();
-
     return jsonError(
       "The learning assistant returned an empty response.",
       502,
@@ -344,7 +566,6 @@ export async function POST(request: NextRequest) {
         streamController.enqueue(value);
       } catch {
         cleanup();
-
         streamController.error(
           new Error("The response stream ended unexpectedly."),
         );
