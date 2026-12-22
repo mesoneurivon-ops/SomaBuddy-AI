@@ -38,7 +38,58 @@ describe("ChatApp conversation state", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     localStorage.clear();
+  });
+
+  it("deletes the active conversation after confirmation and saves the removal", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        conversations: [
+          {
+            id: "math-chat",
+            difyConversationId: "dify-math",
+            title: "Algebra lesson",
+            subject: "Mathematics",
+            createdAt: "2026-01-01T10:00:00.000Z",
+            updatedAt: "2026-01-01T10:00:00.000Z",
+            messages: [
+              {
+                id: "math-message",
+                role: "user",
+                content: "Explain algebra.",
+              },
+            ],
+          },
+        ],
+        activeConversationId: "math-chat",
+        selectedSubject: "Mathematics",
+        theme: "light",
+      }),
+    );
+    const confirmMock = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<ChatApp />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete Algebra lesson" }),
+    );
+
+    expect(confirmMock).toHaveBeenCalledWith(
+      "Delete “Algebra lesson” from this browser?",
+    );
+    expect(screen.queryByText("Explain algebra.")).toBeNull();
+    expect(screen.getByText("Your conversations will appear here.")).toBeTruthy();
+
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as {
+        conversations?: unknown[];
+        activeConversationId?: string | null;
+      };
+      expect(saved.conversations).toEqual([]);
+      expect(saved.activeConversationId).toBeNull();
+    });
   });
 
   it("restores the selected subject when navigating between saved conversations", async () => {

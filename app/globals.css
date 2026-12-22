@@ -499,10 +499,10 @@ h1, h2, h3, p { margin-top: 0; }
 .conversation-icon { flex: 0 0 13px; color: #8e9bd7; font-size: 14px; }
 .conversation-title { min-width: 0; flex: 1; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-date { color: #9ba4b2; font-size: 7px; white-space: nowrap; }
-.conversation-actions { display: none; align-items: center; gap: 1px; padding-right: 4px; }
-.conversation-row:hover .conversation-actions, .conversation-row:focus-within .conversation-actions { display: flex; }
+.conversation-actions { display: flex; align-items: center; gap: 1px; padding-right: 4px; }
 .conversation-actions button, .conversation-rename-form button { display: grid; place-items: center; width: 22px; height: 23px; border: 0; border-radius: 4px; color: #818ca0; background: transparent; font-size: 12px; cursor: pointer; }
 .conversation-actions button:hover, .conversation-rename-form button:hover { color: #4c5ec8; background: #fff; }
+.conversation-actions button:last-child:hover { color: #c34e5c; }
 .conversation-rename-form { display: flex; width: 100%; align-items: center; gap: 3px; padding: 3px; }
 .conversation-rename-form input { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid #cbd2e7; border-radius: 4px; color: #46546d; outline: 0; font-size: 9px; }
 .storage-notice { margin: 5px 2px 0; color: #a56448; font-size: 8px; line-height: 1.45; }
@@ -586,7 +586,6 @@ h1, h2, h3, p { margin-top: 0; }
   .chat-sidebar { padding-top: 16px; }
   .sidebar-subjects .chat-sidebar-label { margin-top: 18px; }
   .conversation-list { max-height: 36vh; }
-  .conversation-actions { display: flex; }
   .chat-header-actions { gap: 6px; }
   .chat-header-title { min-width: 0; }
   .chat-header-subtitle { max-width: 78px; }
