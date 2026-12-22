@@ -7,7 +7,9 @@ import { checkRateLimits } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_BODY_BYTES = 48_000;
+const MAX_JSON_BODY_BYTES = 48_000;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_MULTIPART_BODY_BYTES = MAX_FILE_BYTES + 64_000;
 const MAX_QUERY_LENGTH = 10_000;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -124,7 +126,7 @@ async function readJsonBody(request: NextRequest): Promise<unknown> {
 
     totalBytes += value.byteLength;
 
-    if (totalBytes > MAX_BODY_BYTES) {
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
       await reader.cancel();
       throw new Error("BODY_TOO_LARGE");
     }
@@ -148,18 +150,47 @@ async function readJsonBody(request: NextRequest): Promise<unknown> {
 }
 
 
-function isValidImage(file: File): boolean {
-  if (file.size < 1 || file.size > MAX_BODY_BYTES) return false;
-
-  return true;
-}
-
 function isSupportedImage(file: File): boolean {
   return (
     file.type === "image/jpeg" ||
     file.type === "image/png" ||
     file.type === "image/webp" ||
     file.type === "image/gif"
+  );
+}
+
+const DOCUMENT_EXTENSIONS = new Set([
+  "csv",
+  "doc",
+  "docx",
+  "html",
+  "htm",
+  "md",
+  "pdf",
+  "pptx",
+  "txt",
+  "xlsx",
+]);
+
+const AUDIO_MIMES_BY_EXTENSION: Record<string, Set<string>> = {
+  amr: new Set(["audio/amr"]),
+  m4a: new Set(["audio/m4a", "audio/x-m4a", "audio/mp4"]),
+  mp3: new Set(["audio/mp3", "audio/mpeg"]),
+  mpga: new Set(["audio/mpga", "audio/mpeg"]),
+  wav: new Set(["audio/wav", "audio/wave", "audio/x-wav"]),
+};
+
+function isSupportedDocument(file: File): boolean {
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  return Boolean(extension && DOCUMENT_EXTENSIONS.has(extension));
+}
+
+function isSupportedAudio(file: File): boolean {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const supportedMimes = AUDIO_MIMES_BY_EXTENSION[extension];
+  return Boolean(
+    supportedMimes &&
+      (!file.type || supportedMimes.has(file.type.toLowerCase())),
   );
 }
 
@@ -212,7 +243,8 @@ type ChatPayload = {
   user: string;
   conversationId?: string;
   subject: Parameters<typeof buildSubjectAwareQuery>[0];
-  image?: File;
+  attachment?: File;
+  attachmentType?: "image" | "document" | "audio";
 };
 
 async function parsePayload(
@@ -223,7 +255,8 @@ async function parsePayload(
   let user: string;
   let conversationId: string | undefined;
   let subject: unknown;
-  let image: File | undefined;
+  let attachment: File | undefined;
+  let attachmentType: ChatPayload["attachmentType"];
 
   if (contentType.includes("application/json")) {
     let body: unknown;
@@ -271,18 +304,38 @@ async function parsePayload(
     conversationId = String(form.get("conversation_id") ?? "") || undefined;
     subject = String(form.get("subject") ?? "") || null;
 
-    const uploadedImage = form.get("image");
+    const uploadedFile = form.get("file") ?? form.get("image");
 
-    if (uploadedImage instanceof File && uploadedImage.size > 0) {
-      image = uploadedImage;
-
-      if (!isSupportedImage(image) || !isValidImage(image)) {
-        return jsonError("Upload a supported image within the size limit.", 415);
+    if (uploadedFile instanceof File) {
+      if (
+        !uploadedFile.size ||
+        uploadedFile.size > MAX_FILE_BYTES ||
+        uploadedFile.name.length > 255 ||
+        /[\\/]/.test(uploadedFile.name)
+      ) {
+        return jsonError("Choose a supported file that is 10 MB or smaller.", 415);
       }
 
-      if (!(await validateImageSignature(image))) {
-        return jsonError("The uploaded image is not a valid image file.", 415);
+      if (isSupportedImage(uploadedFile)) {
+        if (!(await validateImageSignature(uploadedFile))) {
+          return jsonError("The uploaded image is not a valid image file.", 415);
+        }
+        attachment = uploadedFile;
+        attachmentType = "image";
+      } else if (isSupportedDocument(uploadedFile)) {
+        attachment = uploadedFile;
+        attachmentType = "document";
+      } else if (isSupportedAudio(uploadedFile)) {
+        attachment = uploadedFile;
+        attachmentType = "audio";
+      } else {
+        return jsonError(
+          "Choose an image, a supported document, or MP3, M4A, WAV, AMR, or MPGA audio.",
+          415,
+        );
       }
+    } else if (uploadedFile !== null && uploadedFile !== "") {
+      return jsonError("The uploaded file is invalid.", 415);
     }
   } else {
     return jsonError("Send the message as JSON or multipart form data.", 415);
@@ -324,7 +377,8 @@ async function parsePayload(
     user,
     conversationId,
     subject: isSubject(subject) ? subject : null,
-    image,
+    attachment,
+    attachmentType,
   };
 }
 
@@ -351,7 +405,11 @@ export async function POST(request: NextRequest) {
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
 
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+  const maxBodyBytes = contentType.includes("multipart/form-data")
+    ? MAX_MULTIPART_BODY_BYTES
+    : MAX_JSON_BODY_BYTES;
+
+  if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
     return jsonError("The request is too large.", 413);
   }
 
@@ -359,7 +417,7 @@ export async function POST(request: NextRequest) {
 
   if (parsed instanceof Response) return parsed;
 
-  const { query, user, conversationId, subject, image } = parsed;
+  const { query, user, conversationId, subject, attachment, attachmentType } = parsed;
 
   const globalLimit = Number(process.env.CHAT_GLOBAL_DAILY_LIMIT ?? 10_000);
 
@@ -435,14 +493,14 @@ export async function POST(request: NextRequest) {
   try {
     let uploadId: string | undefined;
 
-    if (image) {
+    if (attachment && attachmentType) {
       const uploadEndpoint = new URL(
         `${endpoint.origin}${endpoint.pathname.replace(/\/chat-messages$/, "")}/files/upload`,
       );
 
       const uploadForm = new FormData();
       uploadForm.set("user", user);
-      uploadForm.set("file", image, image.name);
+      uploadForm.set("file", attachment, attachment.name);
 
       const uploadResponse = await fetch(uploadEndpoint, {
         method: "POST",
@@ -456,8 +514,8 @@ export async function POST(request: NextRequest) {
 
       if (!uploadResponse.ok) {
         cleanup();
-        console.error("Dify image upload failed:", uploadResponse.status);
-        return jsonError("The image could not be uploaded. Please try again.", 502);
+        console.error("Dify chat file upload failed:", uploadResponse.status);
+        return jsonError("The file could not be uploaded. Please try again.", 502);
       }
 
       const uploadResult = (await uploadResponse.json().catch(() => null)) as
@@ -466,7 +524,7 @@ export async function POST(request: NextRequest) {
 
       if (!uploadResult || typeof uploadResult.id !== "string" || !uploadResult.id) {
         cleanup();
-        return jsonError("The image upload returned an invalid response.", 502);
+        return jsonError("The file upload returned an invalid response.", 502);
       }
 
       uploadId = uploadResult.id;
@@ -491,7 +549,7 @@ export async function POST(request: NextRequest) {
           ? {
               files: [
                 {
-                  type: "image",
+                  type: attachmentType,
                   transfer_method: "local_file",
                   upload_file_id: uploadId,
                 },
