@@ -47,11 +47,13 @@ export default function TermsPage() {
           <h2>3. Your submissions</h2>
           <p>
             You are responsible for the information you submit. Messages and
-            any attached or captured images are sent to the Dify application
-            and may be processed by the AI providers configured for it. Do not
-            submit passwords, financial details, or sensitive personal
-            information, or information about another person without
-            permission.
+            attached images, documents, or supported audio recordings are sent
+            to Dify and may be processed by its configured AI providers and
+            tools. Audio may be transcribed, and assistant text may be sent
+            for speech synthesis. Administrators can add shared Knowledge
+            documents that are stored by Dify. Do not submit passwords,
+            financial details, or sensitive personal information, or
+            information about another person without permission.
           </p>
         </section>
 
@@ -62,7 +64,7 @@ export default function TermsPage() {
             synchronized across devices. Deleting a conversation in SomaBuddy
             removes its local copy only; it does not delete information from
             Dify or its providers. Usage limits may apply to messages and
-            image uploads to protect service availability.
+            file and audio processing to protect service availability.
           </p>
         </section>
 

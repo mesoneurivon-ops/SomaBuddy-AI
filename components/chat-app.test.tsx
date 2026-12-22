@@ -150,6 +150,120 @@ describe("ChatApp conversation state", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("shows Dify tools and an administrator Knowledge entry", () => {
+    render(<ChatApp />);
+
+    expect(screen.getByText("Tools & capabilities")).toBeTruthy();
+    expect(screen.getByText("Google Search")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+    expect(screen.getByRole("link", { name: "Manage sources ↗" })).toBeTruthy();
+  });
+
+  it("sends a selected document with a chat message", async () => {
+    render(<ChatApp />);
+    const document = new File(["lesson notes"], "lesson.pdf", {
+      type: "application/pdf",
+    });
+
+    fireEvent.change(screen.getByLabelText("Choose a document"), {
+      target: { files: [document] },
+    });
+    fireEvent.change(screen.getByLabelText("Your message"), {
+      target: { value: "Explain photosynthesis." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(await screen.findByText(/Photosynthesis uses light/)).toBeTruthy();
+    const body = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect((body.get("file") as File).name).toBe("lesson.pdf");
+    expect(body.get("image")).toBeNull();
+  });
+
+  it("transcribes selected audio into the message draft", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ text: "What is photosynthesis?" }))
+      .mockResolvedValueOnce(streamingResponse());
+    render(<ChatApp />);
+    const audio = new File(["audio bytes"], "question.mp3", {
+      type: "audio/mpeg",
+    });
+
+    fireEvent.change(screen.getByLabelText("Choose audio to transcribe"), {
+      target: { files: [audio] },
+    });
+
+    expect(await screen.findByDisplayValue("What is photosynthesis?")).toBeTruthy();
+    const transcriptionRequest = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect(transcriptionRequest.get("action")).toBe("transcribe");
+    expect((transcriptionRequest.get("file") as File).name).toBe("question.mp3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(await screen.findByText(/Photosynthesis uses light/)).toBeTruthy();
+  });
+
+  it("shows a text-to-speech icon and toggles browser speech playback", async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        conversations: [
+          {
+            id: "speech-chat",
+            difyConversationId: "dify-speech",
+            title: "Spoken lesson",
+            subject: null,
+            createdAt: "2026-01-01T10:00:00.000Z",
+            updatedAt: "2026-01-01T10:00:00.000Z",
+            messages: [
+              {
+                id: "speech-message",
+                role: "assistant",
+                content: "A spoken assistant answer.",
+              },
+            ],
+          },
+        ],
+        activeConversationId: "speech-chat",
+        selectedSubject: null,
+        theme: "light",
+      }),
+    );
+    class MockSpeechSynthesisUtterance {
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+
+      constructor(readonly text: string) {}
+    }
+    const speakMock = vi.fn((utterance: MockSpeechSynthesisUtterance) => {
+      utterance.onstart?.();
+    });
+    const cancelMock = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", MockSpeechSynthesisUtterance);
+    vi.stubGlobal("speechSynthesis", {
+      speak: speakMock,
+      cancel: cancelMock,
+      getVoices: () => [],
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    render(<ChatApp />);
+    const listenButton = await screen.findByRole("button", { name: "Listen" });
+    expect(listenButton.querySelector("svg")).toBeTruthy();
+    fireEvent.click(listenButton);
+
+    expect(screen.getByRole("button", { name: "Stop speaking" })).toBeTruthy();
+    expect(speakMock).toHaveBeenCalledOnce();
+    expect(speakMock.mock.calls[0][0].text).toBe("A spoken assistant answer.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop speaking" }));
+    expect(screen.getByRole("button", { name: "Listen" })).toBeTruthy();
+    expect(cancelMock).toHaveBeenCalledTimes(2);
+  });
+
   it("sends a captured photo suggestion with the active subject and persists the conversation", async () => {
     render(<ChatApp />);
 

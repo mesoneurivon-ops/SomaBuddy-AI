@@ -24,11 +24,12 @@ function requestHeaders(ip = CLIENT_IP) {
 
 function jsonRequest(
   body: Record<string, unknown>,
-  options: { ip?: string; origin?: string } = {},
+  options: { ip?: string; origin?: string; host?: string } = {},
 ) {
   const headers = requestHeaders(options.ip);
   headers.set("content-type", "application/json");
   if (options.origin) headers.set("origin", options.origin);
+  if (options.host) headers.set("host", options.host);
 
   return new NextRequest(`${APP_ORIGIN}/api/chat`, {
     method: "POST",
@@ -146,6 +147,77 @@ describe("POST /api/chat", () => {
         upload_file_id: "dify-upload-42",
       },
     ]);
+  });
+
+  it.each([
+    {
+      filename: "lesson.pdf",
+      mimeType: "application/pdf",
+      expectedType: "document",
+    },
+    {
+      filename: "question.mp3",
+      mimeType: "audio/mpeg",
+      expectedType: "audio",
+    },
+  ])("uploads $expectedType files to Dify before chat", async ({
+    filename,
+    mimeType,
+    expectedType,
+  }) => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ id: "dify-upload-file" }))
+      .mockResolvedValueOnce(streamingResponse());
+    const formData = new FormData();
+    formData.set("query", "Help me learn from this.");
+    formData.set("user", "browser-user-id");
+    formData.set("conversation_id", "");
+    formData.set("subject", "");
+    formData.set(
+      "file",
+      new File(["sample content"], filename, { type: mimeType }),
+    );
+
+    const response = await POST(formRequest(formData, "198.51.100.29"));
+
+    expect(response.status).toBe(200);
+    const upstreamForm = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect((upstreamForm.get("file") as File).name).toBe(filename);
+
+    const chatPayload = JSON.parse(
+      String(fetchMock.mock.calls[1][1]?.body),
+    ) as {
+      files: Array<{
+        type: string;
+        transfer_method: string;
+        upload_file_id: string;
+      }>;
+    };
+    expect(chatPayload.files).toEqual([
+      {
+        type: expectedType,
+        transfer_method: "local_file",
+        upload_file_id: "dify-upload-file",
+      },
+    ]);
+  });
+
+  it("allows a same-host request when APP_ORIGIN is configured to a stale alias", async () => {
+    vi.stubEnv("APP_ORIGIN", "https://old.somabuddy.test");
+
+    const response = await POST(
+      jsonRequest(
+        {
+          query: "Who is Jensen Huang?",
+          user: "browser-user-id",
+          subject: null,
+        },
+        { ip: "198.51.100.35", host: new URL(APP_ORIGIN).host },
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("rejects an invalid origin, subject, image signature, and oversized JSON body", async () => {

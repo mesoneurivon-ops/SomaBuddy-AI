@@ -30,19 +30,30 @@ export default function PrivacyPage() {
             an account or proof of identity.
           </p>
           <p>
-            If you attach or take a photo, the image contents are uploaded to
-            Dify for processing. The website does not remove photo metadata
-            before upload. The website stores the image filename in local
-            conversation history, but does not store the image bytes in
-            browser local storage.
+            If you attach a photo, document, or supported audio recording, its
+            contents are uploaded to the configured Dify service for chat
+            processing or transcription. The website does not remove photo
+            metadata before upload. Text selected for spoken replies is also
+            sent to Dify for text-to-speech. Attachment filenames may appear
+            in local conversation history; uploaded file and recording bytes
+            are not stored in browser local storage. These features depend on
+            Dify being configured and enabled for the relevant file or audio
+            type.
+          </p>
+          <p>
+            The chat&apos;s enabled search and time tools are provided by the
+            Dify application and may process relevant parts of a request when
+            Dify invokes them. Administrators may import documents through
+            Knowledge settings; those source files are stored and indexed in
+            the shared Dify Knowledge base, not in local browser history.
           </p>
         </section>
 
         <section>
           <h2>2. Browser storage and usage limits</h2>
           <p>
-            Conversation titles, selected subjects, message display, image
-            filenames, Dify conversation identifiers, and the browser
+            Conversation titles, selected subjects, message display,
+            attachment filenames, Dify conversation identifiers, and the browser
             identifier are stored in local storage on your device. They remain
             there until you delete the conversation or clear this website&apos;s
             browser storage. The website does not provide accounts,
@@ -62,7 +73,8 @@ export default function PrivacyPage() {
           <h2>3. Dify and AI processing</h2>
           <p>
             Dify and the AI model or other services configured for the Dify
-            application process chat messages and uploaded images. The Dify
+            application process chat messages, uploaded files, and audio
+            transcription and speech requests. The Dify
             application key is held by the server, not sent to your browser.
             Dify&apos;s{" "}
             <a

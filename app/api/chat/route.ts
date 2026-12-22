@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isSubject } from "@/lib/subjects";
 import { buildSubjectAwareQuery } from "@/lib/subject-context";
 import { checkRateLimits } from "@/lib/rate-limit";
+import { isAllowedOrigin } from "@/lib/request-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,46 +29,6 @@ function jsonError(message: string, status: number, retryAfter?: number) {
       },
     },
   );
-}
-
-function isAllowedOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-
-  // Non-browser requests may omit Origin.
-  if (!origin) {
-    console.log("[SomaBuddy origin check]", {
-      requestOrigin: request.headers.get("origin"),
-      requestHost: request.headers.get("host"),
-      configuredAppOrigin: process.env.APP_ORIGIN,
-    });
-    return true;
-  }
-
-  try {
-    const parsedOrigin = new URL(origin);
-
-    const configuredOrigin = process.env.APP_ORIGIN?.trim();
-
-    if (configuredOrigin) {
-      const expectedOrigin = new URL(configuredOrigin);
-      return parsedOrigin.origin === expectedOrigin.origin;
-    }
-
-    const isLocal =
-      parsedOrigin.hostname === "localhost" ||
-      parsedOrigin.hostname === "127.0.0.1";
-
-    if (parsedOrigin.protocol !== "https:" && !isLocal) {
-      return false;
-    }
-
-    const host = request.headers.get("host");
-    return Boolean(
-      host && parsedOrigin.host.toLowerCase() === host.toLowerCase(),
-    );
-  } catch {
-    return false;
-  }
 }
 
 function getClientIp(request: NextRequest): string {
