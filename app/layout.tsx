@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/site-url";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://somabuddy.com"),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "SomaBuddy | Learn Anything. Understand Everything.",
     template: "%s | SomaBuddy",
   },
   description:
     "Meet SomaBuddy, your intelligent multilingual learning companion by Neurivon. Explore subjects, understand complex ideas, and grow every day.",
+  verification: {
+    google: "HaCh2fR5D0EEuG8YetbCyQH1HEDFJg6xDlAWAeqRrhQ",
+  },
   openGraph: {
     title: "SomaBuddy — a little more understanding, every day",
     description:
