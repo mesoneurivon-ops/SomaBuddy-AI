@@ -19,7 +19,7 @@ export default function AboutPage() {
         </div>
         <div className="about-story">
           <div className="story-label"><span>02</span> THE ORGANIZATION</div>
-          <div><h2>Created at Neurivon.</h2><p>Neurivon is a young technology development organization. Its developers studied at Kongoni School in South C, Nairobi, Kenya.</p><p>John Marial is one of Neurivon&apos;s developers and serves as Head of the Organization. SomaBuddy is one of Neurivon&apos;s educational technology projects.</p></div>
+          <div><h2>Created at Neurivon.</h2><p>Neurivon is a young technology development organization. Its developers studied at Kongoni School in South C, Nairobi, Kenya.</p><p>John Marial is one of Neurivon&apos;s developers and serves as Head of the Organization. SomaBuddy is one of Neurivon&apos;s educational technology projects.</p><Link className="text-link" href="/about/founders">Meet the SomaBuddy founders <span aria-hidden="true">↗</span></Link></div>
         </div>
         <div className="about-quote"><span>“</span><p>A good question can be the beginning of something wonderful.</p><small>THE SOMABUDDY SPIRIT</small></div>
         <div className="center-cta"><h2>Ready to find your next question?</h2><Link className="button button-primary" href="/chat">Learn with SomaBuddy <span>↗</span></Link></div>

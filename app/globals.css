@@ -205,6 +205,16 @@ h1, h2, h3, p { margin-top: 0; }
 .story-label span { margin-right: 11px; color: #8f9add; }
 .about-story h2 { margin: 0 0 14px; color: var(--navy); font-family: var(--font-sans); font-size: 21px; letter-spacing: -.7px; }
 .about-story p { max-width: 690px; margin: 0 0 10px; color: #748095; font-size: 12px; line-height: 1.9; }
+.founders-content { max-width: 850px; padding-bottom: 100px; }
+.founders-content > h2 { margin: 0 0 9px; color: var(--navy); font-family: var(--font-sans); font-size: 24px; letter-spacing: -.7px; }
+.founders-lead, .founders-closing { color: #748095; font-size: 13px; line-height: 1.9; }
+.founder-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 23px 0; }
+.founder-card { padding: 25px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.founder-number { color: #758199; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.founder-card h3 { margin: 17px 0 9px; color: var(--navy); font-family: var(--font-sans); font-size: 20px; letter-spacing: -.5px; }
+.founder-card p { margin: 0; color: #748095; font-size: 12px; line-height: 1.9; }
+.founders-related { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-top: 13px; }
+.founders-related a { color: var(--blue); font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .about-quote { margin: 35px 0 10px; padding: 33px; border-radius: 10px; background: #f4f5fb; text-align: center; }
 .about-quote > span { color: #7684dc; font-family: Georgia, serif; font-size: 40px; line-height: .8; }
 .about-quote p { margin: 8px 0 13px; color: var(--navy); font-family: var(--font-sans); font-size: 20px; font-weight: 600; }
@@ -445,6 +455,11 @@ h1, h2, h3, p { margin-top: 0; }
   .about-story { grid-template-columns: 1fr; gap: 15px; padding: 23px 0; }
   .about-story h2 { font-size: 19px; }
   .about-story p { font-size: 11px; }
+  .founders-content { padding-bottom: 72px; }
+  .founders-content > h2 { font-size: 21px; }
+  .founder-grid { grid-template-columns: 1fr; gap: 11px; }
+  .founder-card { padding: 21px; }
+  .founder-card p, .founders-lead, .founders-closing { font-size: 11px; }
   .about-quote { padding: 25px 16px; }
   .about-quote p { font-size: 17px; }
   .legal-content h2 { font-size: 14px; }

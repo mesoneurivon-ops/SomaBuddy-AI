@@ -41,6 +41,7 @@ export function Footer() {
             <Link href="/features">Features</Link>
             <Link href="/chat">Learning assistant</Link>
             <Link href="/about">About Neurivon</Link>
+            <Link href="/about/founders">SomaBuddy founders</Link>
           </div>
           <div>
             <span className="footer-label">Information</span>
