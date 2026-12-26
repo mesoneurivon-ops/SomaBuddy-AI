@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageIntro } from "@/components/page-intro";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Features",
-  description: "Explore the learning features SomaBuddy offers today.",
+const pageSeo = {
+  title: "SomaBuddy Learning Features",
+  description:
+    "Explore SomaBuddy's learning features, including multilingual questions, adaptive explanations, subject exploration, and file-based learning.",
+  path: "/features",
 };
+
+export const metadata: Metadata = createPageMetadata(pageSeo);
 
 const features = [
   ["01", "Multilingual learning", "Ask questions in the language that works best for you. SomaBuddy is designed to make learning more accessible across languages; available language quality depends on the AI model."],
@@ -22,11 +27,16 @@ const features = [
 
 export default function FeaturesPage() {
   return (
-    <PageShell>
+    <PageShell pageSeo={pageSeo}>
       <PageIntro eyebrow="WHAT SOMABUDDY CAN DO" title={<>A little help for<br /><em>a lot of learning.</em></>} description="A thoughtful learning companion for questions, explanations, and exploring the ideas that catch your attention." />
       <section className="container detail-section">
         <div className="detail-grid">{features.map(([number, title, text]) => <article className="detail-card" key={number}><span className="detail-number">{number}</span><div><h2>{title}</h2><p>{text}</p></div><span className="detail-mark">↗</span></article>)}</div>
         <div className="note-panel"><span className="note-panel-icon">i</span><p>Conversation messages and titles can be saved locally in the same browser. SomaBuddy does not include user accounts, cross-device synchronization, or saved learning progress. File, audio, and Knowledge features depend on server configuration and Dify being available.</p></div>
+        <nav className="founders-related" aria-label="Related information">
+          <Link href="/">Visit the SomaBuddy homepage</Link>
+          <Link href="/about">Learn about Neurivon and SomaBuddy</Link>
+          <Link href="/about/founders">Meet the SomaBuddy founders</Link>
+        </nav>
         <div className="center-cta"><h2>Curiosity looks good on you.</h2><Link className="button button-primary" href="/chat">Try the learning assistant <span>↗</span></Link></div>
       </section>
     </PageShell>

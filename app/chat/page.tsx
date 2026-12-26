@@ -1,11 +1,23 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
 import { ChatApp } from "@/components/chat-app";
+import { createPageMetadata, createPageStructuredData } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Learning assistant",
-  description: "Ask SomaBuddy a question and explore something new.",
+const pageSeo = {
+  title: "SomaBuddy AI Learning Assistant",
+  description:
+    "Ask SomaBuddy a question, explore a subject, and discover something new with the AI learning assistant.",
+  path: "/chat",
+  index: false,
 };
 
+export const metadata: Metadata = createPageMetadata(pageSeo);
+
 export default function ChatPage() {
-  return <ChatApp />;
+  return (
+    <>
+      <JsonLd data={createPageStructuredData(pageSeo)} />
+      <ChatApp />
+    </>
+  );
 }

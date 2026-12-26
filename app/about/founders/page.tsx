@@ -1,92 +1,58 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site-url";
 
-const title = "SomaBuddy Founders — The People Behind SomaBuddy by Neurivon";
-const description =
-  "Meet John Marial and Tajudin, co-founders of SomaBuddy, the educational technology project by Neurivon. Learn who founded SomaBuddy and the mission behind it.";
-const pageUrl = `${SITE_URL}/about/founders`;
-
-export const metadata: Metadata = {
-  title: { absolute: title },
-  description,
-  keywords: [
-    "SomaBuddy founders",
-    "Who founded SomaBuddy?",
-    "Who created SomaBuddy?",
-    "SomaBuddy by Neurivon",
-    "John Marial SomaBuddy",
-    "Tajudin SomaBuddy",
-    "SomaBuddy educational technology",
-  ],
-  alternates: {
-    canonical: "/about/founders",
-  },
-  openGraph: {
-    title,
-    description,
-    url: pageUrl,
-    siteName: "SomaBuddy",
-    type: "article",
-  },
-  twitter: {
-    card: "summary",
-    title,
-    description,
-  },
+const pageSeo = {
+  title: "SomaBuddy Founders: John Marial and Tajudin | Neurivon",
+  description:
+    "Meet John Marial and Tajudin, the founders of SomaBuddy, Neurivon's educational technology project.",
+  path: "/about/founders",
+  openGraphType: "article" as const,
 };
 
-const structuredData = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": `${SITE_URL}/about#neurivon`,
-      name: "Neurivon",
-      url: `${SITE_URL}/about`,
-      description:
-        "Neurivon is the organization under which the SomaBuddy educational technology project is developed.",
-    },
-    {
-      "@type": "Person",
-      "@id": `${pageUrl}#john-marial`,
-      name: "John Marial",
-      jobTitle: "Head of Neurivon",
-    },
-    {
-      "@type": "Person",
-      "@id": `${pageUrl}#tajudin`,
-      name: "Tajudin",
-    },
-    {
-      "@type": "WebPage",
-      "@id": `${pageUrl}#webpage`,
-      url: pageUrl,
-      name: title,
-      description,
-      publisher: { "@id": `${SITE_URL}/about#neurivon` },
-      mainEntity: {
-        "@type": "ItemList",
-        name: "SomaBuddy founders",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, item: { "@id": `${pageUrl}#john-marial` } },
-          { "@type": "ListItem", position: 2, item: { "@id": `${pageUrl}#tajudin` } },
-        ],
-      },
-    },
-  ],
-};
+export const metadata: Metadata = createPageMetadata(pageSeo);
+
+const founderPageUrl = new URL(pageSeo.path, SITE_URL).toString();
 
 export default function FoundersPage() {
   return (
-    <PageShell>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
-        }}
-      />
+    <PageShell
+      pageSeo={pageSeo}
+      schema={{
+        mainEntity: {
+          "@type": "ItemList",
+          name: "SomaBuddy founders",
+          itemListElement: [
+            {
+              "@type": "ListItem",
+              position: 1,
+              item: { "@id": `${founderPageUrl}#john-marial` },
+            },
+            {
+              "@type": "ListItem",
+              position: 2,
+              item: { "@id": `${founderPageUrl}#tajudin` },
+            },
+          ],
+        },
+        entities: [
+          {
+            "@type": "Person",
+            "@id": `${founderPageUrl}#john-marial`,
+            name: "John Marial",
+            jobTitle: ["Co-founder of SomaBuddy", "Head of Neurivon"],
+          },
+          {
+            "@type": "Person",
+            "@id": `${founderPageUrl}#tajudin`,
+            name: "Tajudin",
+            jobTitle: "Co-founder of SomaBuddy",
+          },
+        ],
+      }}
+    >
       <section className="page-intro container">
         <span className="eyebrow">THE PEOPLE BEHIND SOMABUDDY</span>
         <h1>Meet the Founders of SomaBuddy</h1>
@@ -126,6 +92,7 @@ export default function FoundersPage() {
         <nav className="founders-related" aria-label="Related information">
           <Link href="/">Visit the official SomaBuddy homepage</Link>
           <Link href="/about">Read more about SomaBuddy and Neurivon</Link>
+          <Link href="/features">Explore SomaBuddy learning features</Link>
         </nav>
       </section>
     </PageShell>

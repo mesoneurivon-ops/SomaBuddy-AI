@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import { PageIntro } from "@/components/page-intro";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Terms",
-  description: "Terms for using the SomaBuddy learning assistant and website.",
+const pageSeo = {
+  title: "SomaBuddy Terms of Use",
+  description:
+    "Review the terms, intended use, and current limitations of the SomaBuddy learning assistant and website.",
+  path: "/terms",
 };
+
+export const metadata: Metadata = createPageMetadata(pageSeo);
 
 export default function TermsPage() {
   return (
-    <PageShell>
+    <PageShell pageSeo={pageSeo}>
       <PageIntro
         eyebrow="A FEW GROUND RULES"
         title={<>Learn freely.<br /><em>Use thoughtfully.</em></>}

@@ -1,5 +1,15 @@
 import Link from "next/link";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
+
+const pageSeo = {
+  title: "SomaBuddy | AI Learning Companion",
+  description:
+    "Explore subjects, understand big ideas, and keep learning with SomaBuddy, an intelligent learning companion by Neurivon.",
+  path: "/",
+};
+
+export const metadata = createPageMetadata(pageSeo);
 
 const featureCards = [
   {
@@ -73,7 +83,7 @@ function ProductPreview() {
 
 export default function Home() {
   return (
-    <PageShell>
+    <PageShell pageSeo={pageSeo}>
       <section className="hero">
         <div className="container hero-grid">
           <div className="hero-copy">
@@ -181,7 +191,7 @@ export default function Home() {
       </section>
 
       <section className="section about-band">
-        <div className="container about-grid"><div className="about-monogram">N<span>×</span>S<div>BUILT WITH CURIOSITY</div></div><div className="about-copy"><span className="eyebrow">A NEURIVON PROJECT</span><h2>Made by curious people,<br />for curious <em>people.</em></h2><p>SomaBuddy is an educational technology project from Neurivon, a young technology development organization whose developers studied at Kongoni School in South C, Nairobi, Kenya.</p><Link className="text-link" href="/about">More about Neurivon <span>↗</span></Link></div></div>
+        <div className="container about-grid"><div className="about-monogram">N<span>×</span>S<div>BUILT WITH CURIOSITY</div></div><div className="about-copy"><span className="eyebrow">A NEURIVON PROJECT</span><h2>Made by curious people,<br />for curious <em>people.</em></h2><p>SomaBuddy is an educational technology project from Neurivon, a young technology development organization whose developers studied at Kongoni School in South C, Nairobi, Kenya.</p><Link className="text-link" href="/about">More about Neurivon <span>↗</span></Link><br /><Link className="text-link" href="/about/founders">Meet SomaBuddy&apos;s founders <span>↗</span></Link></div></div>
       </section>
 
       <section className="closing-cta"><div className="container closing-inner"><span className="eyebrow">YOUR NEXT BIG “OH!” IS OUT THERE</span><h2>So, what are you<br /><em>curious about?</em></h2><Link className="button button-light" href="/chat">Start learning with SomaBuddy <span>↗</span></Link><span className="closing-spark" aria-hidden="true">✳</span></div></section>

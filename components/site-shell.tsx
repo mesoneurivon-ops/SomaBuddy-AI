@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Brand } from "@/components/brand";
+import { JsonLd } from "@/components/json-ld";
+import { createPageStructuredData } from "@/lib/seo";
+import type { PageSchemaOptions, PageSeo } from "@/lib/seo";
 
 const links = [
   { href: "/features", label: "Features" },
@@ -61,9 +64,18 @@ export function Footer() {
 
 export function PageShell({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+  pageSeo,
+  schema,
+}: Readonly<{
+  children: React.ReactNode;
+  pageSeo?: PageSeo;
+  schema?: PageSchemaOptions;
+}>) {
   return (
     <>
+      {pageSeo && (
+        <JsonLd data={createPageStructuredData(pageSeo, schema)} />
+      )}
       <Header />
       <main>{children}</main>
       <Footer />

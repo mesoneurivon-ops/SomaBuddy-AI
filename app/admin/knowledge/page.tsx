@@ -2,11 +2,17 @@ import type { Metadata } from "next";
 import { KnowledgeImportForm } from "@/components/knowledge-import-form";
 import { PageIntro } from "@/components/page-intro";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Knowledge imports",
-  description: "Admin-only import of source documents into SomaBuddy's Dify Knowledge base.",
+const pageSeo = {
+  title: "SomaBuddy Knowledge Imports",
+  description:
+    "Administrator tool for importing documents into the connected SomaBuddy Dify Knowledge base.",
+  path: "/admin/knowledge",
+  index: false,
 };
+
+export const metadata: Metadata = createPageMetadata(pageSeo);
 
 export default function KnowledgeAdminPage() {
   return (

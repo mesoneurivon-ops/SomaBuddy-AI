@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import { PageIntro } from "@/components/page-intro";
 import { PageShell } from "@/components/site-shell";
+import { createPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Privacy",
-  description: "What SomaBuddy stores and how its learning assistant processes information.",
+const pageSeo = {
+  title: "SomaBuddy Privacy Policy",
+  description:
+    "Read how SomaBuddy handles chat messages, uploaded files, browser storage, and AI processing.",
+  path: "/privacy",
 };
+
+export const metadata: Metadata = createPageMetadata(pageSeo);
 
 export default function PrivacyPage() {
   return (
-    <PageShell>
+    <PageShell pageSeo={pageSeo}>
       <PageIntro
         eyebrow="YOUR INFORMATION, EXPLAINED"
         title={<>A clear view of<br /><em>your privacy.</em></>}

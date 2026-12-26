@@ -1,25 +1,34 @@
 import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/site-url";
+import { JsonLd } from "@/components/json-ld";
+import { siteStructuredData } from "@/lib/seo";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "SomaBuddy | Learn Anything. Understand Everything.",
+    default: "SomaBuddy | AI Learning Companion",
     template: "%s | SomaBuddy",
   },
   description:
-    "Meet SomaBuddy, your intelligent multilingual learning companion by Neurivon. Explore subjects, understand complex ideas, and grow every day.",
+    "Explore subjects, understand big ideas, and keep learning with SomaBuddy, an intelligent learning companion by Neurivon.",
   verification: {
     google: "HaCh2fR5D0EEuG8YetbCyQH1HEDFJg6xDlAWAeqRrhQ",
   },
   openGraph: {
-    title: "SomaBuddy — a little more understanding, every day",
+    title: "SomaBuddy | AI Learning Companion",
     description:
-      "An intelligent multilingual learning companion made to make learning feel more human.",
+      "Explore subjects, understand big ideas, and keep learning with SomaBuddy, an intelligent learning companion by Neurivon.",
     siteName: "SomaBuddy",
     type: "website",
+    url: SITE_URL,
+  },
+  twitter: {
+    card: "summary",
+    title: "SomaBuddy | AI Learning Companion",
+    description:
+      "Explore subjects, understand big ideas, and keep learning with SomaBuddy, an intelligent learning companion by Neurivon.",
   },
 };
 
@@ -30,7 +39,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <JsonLd data={siteStructuredData} />
+        {children}
+      </body>
     </html>
   );
 }
